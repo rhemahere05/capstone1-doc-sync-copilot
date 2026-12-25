@@ -14,13 +14,16 @@ import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
+import java.util.Optional;
+import java.util.function.Supplier;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 public final class JdkReadTransport implements HttpRetry.Transport {
     private static final int MAX_BYTES = 2_000_000;
     private final HttpClient client;
-    private final Credentials credentials;
+    private final Supplier<Optional<String>> credential;
+    private final String accept;
 
     static final class MissingCredentialsException extends IOException {
         MissingCredentialsException() { super("Missing credentials"); }
@@ -30,18 +33,23 @@ public final class JdkReadTransport implements HttpRetry.Transport {
     }
 
     public JdkReadTransport(Duration connectTimeout, Credentials credentials) {
+        this(connectTimeout, credentials::githubReadToken, "application/vnd.github+json");
+    }
+
+    public JdkReadTransport(Duration connectTimeout, Supplier<Optional<String>> credential, String accept) {
         this.client = HttpClient.newBuilder().connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER).build();
-        this.credentials = credentials;
+        this.credential = credential;
+        this.accept = accept;
     }
 
     @Override public HttpRetry.Response get(URI uri, Duration timeout) throws IOException, InterruptedException {
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getRawUserInfo() != null) {
             throw new IOException("Unsafe endpoint");
         }
-        String token = credentials.githubReadToken().orElseThrow(MissingCredentialsException::new);
+        String token = credential.get().orElseThrow(MissingCredentialsException::new);
         HttpRequest request = HttpRequest.newBuilder(uri).timeout(timeout)
-                .header("Accept", "application/vnd.github+json")
+                .header("Accept", accept)
                 .header("Authorization", "Bearer " + token).GET().build();
         HttpResponse<byte[]> response = client.send(request, info ->
                 info.statusCode() >= 200 && info.statusCode() < 300

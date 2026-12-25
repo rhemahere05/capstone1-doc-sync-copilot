@@ -38,7 +38,11 @@ public final class GitHubRepositoryInspector implements Ports.RepositoryInspecto
 
     @Override public Step<RepositorySnapshot> inspect(Config config) {
         if (!new ConfigValidator().valid(config)) return Step.stop(Outcome.BLOCKED_VALIDATION);
-        Instant deadline = clock.instant().plus(config.deadline());
+        return inspect(config, clock.instant().plus(config.deadline()));
+    }
+
+    @Override public Step<RepositorySnapshot> inspect(Config config, Instant deadline) {
+        if (!new ConfigValidator().valid(config)) return Step.stop(Outcome.BLOCKED_VALIDATION);
         String root = config.endpoint().toString().replaceAll("/$", "") + "/repos/" + config.repository();
         Step<JsonNode> metadata = json(config, URI.create(root), deadline, Outcome.NOT_FOUND);
         if (metadata.failure() != null) return Step.stop(metadata.failure());

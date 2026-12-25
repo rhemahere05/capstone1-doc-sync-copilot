@@ -24,8 +24,8 @@ import org.junit.jupiter.api.Test;
 class GitHubRepositoryInspectorTest {
     private static final String COMMIT = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private static final String TREE = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    private static final String BLOB = "cccccccccccccccccccccccccccccccccccccccc";
-    private static final String ROOT = "/repos/owner/repo";
+    static final String BLOB = "cccccccccccccccccccccccccccccccccccccccc";
+    static final String ROOT = "/repos/owner/repo";
 
     record Reply(int status, String body) {}
 
@@ -128,7 +128,7 @@ class GitHubRepositoryInspectorTest {
         }
     }
 
-    private static Map<String, Reply> normal() {
+    static Map<String, Reply> normal() {
         Map<String, Reply> replies = new HashMap<>();
         replies.put(ROOT, new Reply(200, "{\"full_name\":\"owner/repo\"}"));
         replies.put(ROOT + "/git/ref/heads/main", new Reply(200, "{\"ref\":\"refs/heads/main\",\"object\":{\"type\":\"commit\",\"sha\":\"" + COMMIT + "\"}}"));
@@ -138,16 +138,16 @@ class GitHubRepositoryInspectorTest {
         return replies;
     }
 
-    private static String treePath() { return ROOT + "/git/trees/" + TREE + "?recursive=1"; }
-    private static String tree(String path, String mode, int size) {
+    static String treePath() { return ROOT + "/git/trees/" + TREE + "?recursive=1"; }
+    static String tree(String path, String mode, int size) {
         return "{\"sha\":\"" + TREE + "\",\"truncated\":false,\"tree\":[{\"path\":\"" + path + "\",\"mode\":\"" + mode
                 + "\",\"type\":\"blob\",\"sha\":\"" + BLOB + "\",\"size\":" + size + "}]}";
     }
-    private static String blob(byte[] bytes) {
+    static String blob(byte[] bytes) {
         return "{\"sha\":\"" + BLOB + "\",\"encoding\":\"base64\",\"content\":\"" + Base64.getEncoder().encodeToString(bytes) + "\"}";
     }
 
-    private static final class Fixture implements AutoCloseable {
+    static final class Fixture implements AutoCloseable {
         final HttpServer server;
         final List<String> paths = new ArrayList<>();
         final GitHubRepositoryInspector inspector;

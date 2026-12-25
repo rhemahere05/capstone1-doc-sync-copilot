@@ -2,6 +2,7 @@ package com.example.docsync;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,19 +28,30 @@ public final class Model {
         @Override public String toString() { return "RepositorySnapshot[content omitted]"; }
     }
 
-    public record IssueSnapshot(String key, String content) {
+    public record IssueSnapshot(String key, String content, String summary, URI source,
+                                Instant retrievedAt, String updated) {
         public IssueSnapshot {
             Objects.requireNonNull(key);
             Objects.requireNonNull(content);
         }
+        public IssueSnapshot(String key, String content) {
+            this(key, content, null, null, null, null);
+        }
         @Override public String toString() { return "IssueSnapshot[content omitted]"; }
     }
 
-    public record Plan(Map<String, String> documents, boolean changed) {
+    public record Plan(Map<String, String> documents, boolean changed, String identity) {
         public Plan {
             documents = Map.copyOf(documents);
         }
+        public Plan(Map<String, String> documents, boolean changed) {
+            this(documents, changed, "");
+        }
         @Override public String toString() { return "Plan[content omitted]"; }
+    }
+
+    public record RunResult(Outcome outcome, String preview, Instant retrievedAt) {
+        @Override public String toString() { return "RunResult[" + outcome + "]"; }
     }
 
     public record Step<T>(T value, Outcome failure) {

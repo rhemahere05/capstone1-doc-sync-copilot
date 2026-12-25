@@ -1,0 +1,8 @@
+{
+  "key": "EPMEDUAI-3405",
+  "fields": {
+    "summary": "Synthetic documentation example",
+    "description": "h2. Overview\nAn example story for local tests.\n* *Format* selection\n** Paper example\n||Field||Value||\n|Format|Paper|\n{expand:title=Details}\n{status:colour=Blue|title=Ready}\n{expand}\n[Reference|https://example.test/guide]",
+    "updated": "2026-01-01T10:00:00.000+0000"
+  }
+}

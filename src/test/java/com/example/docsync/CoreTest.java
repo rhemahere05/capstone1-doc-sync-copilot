@@ -112,7 +112,7 @@ class CoreTest {
                 "Authorization: Bearer synthetic", "Cookie: session=value",
                 "nested access_token=hidden", "{\"token\":\"opaque-value\"}", "\\u0073yntheticCanaryXYZ987",
                 "https://example.test/?x=syntheticCanary%58YZ987")) {
-            assertEquals("[REDACTED]", redactor.sanitize(text));
+            assertTrue("[REDACTED]".equals(redactor.sanitize(text)));
         }
         assertEquals("safe summary", redactor.sanitize("safe summary"));
     }
