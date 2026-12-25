@@ -84,4 +84,18 @@ class DocumentPlannerTest {
         assertTrue(updated.endsWith(END + "\r\n\r\n## Q&A\r\nKeep this.\r\n"));
         assertFalse(planner().plan(repository(updated), issue(TIME.plusSeconds(100))).value().changed());
     }
+
+    @Test void blocksHumanEditsAndLegacySectionsButUpdatesVerifiedSections() {
+        String generated = planner().plan(repository(DOC), issue(TIME)).value().documents().get("docs/guide.md");
+        String edited = generated.replace("### Description", "Human clarification\n\n### Description");
+        assertEquals(Outcome.BLOCKED_VALIDATION, planner().plan(repository(edited), issue(TIME)).failure());
+        String legacy = generated.replaceAll("<!-- docsync-sha256:[0-9a-f]{64} -->\\n", "");
+        assertEquals(Outcome.BLOCKED_VALIDATION, planner().plan(repository(legacy), issue(TIME)).failure());
+        IssueSnapshot changed = new IssueSnapshot("EPMEDUAI-3405", "Changed source\n", "Synthetic story",
+                URI.create("https://jira.example.test/browse/EPMEDUAI-3405"),
+                TIME.plusSeconds(10), "2026-01-03T10:00:00.000+0000");
+        Plan updated = planner().plan(repository(generated), changed).value();
+        assertTrue(updated.changed());
+        assertTrue(updated.documents().get("docs/guide.md").contains("Changed source"));
+    }
 }

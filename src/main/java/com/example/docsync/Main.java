@@ -20,7 +20,7 @@ public final class Main {
             "template-version", "clarifications-version", "pipeline-dir");
     private Main() {}
     record Settings(URI jira, String jiraHost, String start, String end, String templateVersion,
-                    String clarificationsVersion, Path pipelineDir) {}
+                    String clarificationsVersion, Path pipelineDir, Path trustedPipelineDir) {}
     @FunctionalInterface interface OrchestratorFactory {
         SyncOrchestrator create(Config config, Settings settings);
     }
@@ -47,6 +47,14 @@ public final class Main {
 
     static RunResult runResult(String[] args, OrchestratorFactory factory) {
         try {
+            return runResult(args, ExecutionPolicy.fromEnvironment(System::getenv), factory);
+        } catch (IllegalArgumentException ex) {
+            return blocked();
+        }
+    }
+
+    static RunResult runResult(String[] args, ExecutionPolicy policy, OrchestratorFactory factory) {
+        try {
             Map<String, String> values = new HashMap<>();
             List<String> targets = new ArrayList<>();
             for (int i = 0; i < args.length; i += 2) {
@@ -59,20 +67,22 @@ public final class Main {
             if (values.size() != OPTIONS.size() - 1) return blocked();
             Config config = new Config(values.get("issue"), values.get("repo"),
                     URI.create(values.get("endpoint")), Set.of(values.get("host")), values.get("base"),
-                    targets, Duration.ofMillis(Long.parseLong(values.get("timeout-ms"))),
+                    targets, policy.documents(), Duration.ofMillis(Long.parseLong(values.get("timeout-ms"))),
                     Duration.ofMillis(Long.parseLong(values.get("deadline-ms"))),
                     Duration.ofMillis(Long.parseLong(values.get("backoff-ms"))),
                     Duration.ofMillis(Long.parseLong(values.get("backoff-cap-ms"))), false);
             ConfigValidator validator = new ConfigValidator();
             URI jiraEndpoint = URI.create(values.get("jira-endpoint"));
-            if (!validator.valid(config) || !JiraIssueAdapter.validEndpoint(jiraEndpoint, values.get("jira-host"))
+            if (!policy.permits(config.endpoint(), jiraEndpoint) || !validator.valid(config)
+                    || !JiraIssueAdapter.validEndpoint(jiraEndpoint, values.get("jira-host"))
                     || !"server-dc-v2-wiki".equals(values.get("jira-profile"))
                     || !DocumentPlanner.validSettings(values.get("managed-start"), values.get("managed-end"),
                             values.get("template-version"), values.get("clarifications-version"))) return blocked();
             Settings settings = new Settings(jiraEndpoint, values.get("jira-host"), values.get("managed-start"),
                     values.get("managed-end"), values.get("template-version"),
-                    values.get("clarifications-version"), Path.of(values.get("pipeline-dir")));
-            if (!new MavenTestCheck(settings.pipelineDir(), Clock.systemUTC()).validProject()) return blocked();
+                    values.get("clarifications-version"), Path.of(values.get("pipeline-dir")), policy.pipelineProject());
+            if (!new MavenTestCheck(settings.pipelineDir(), settings.trustedPipelineDir(), Clock.systemUTC())
+                    .validProject()) return blocked();
             return factory.create(config, settings).execute(config);
         } catch (IllegalArgumentException ex) {
             return blocked();
@@ -89,7 +99,8 @@ public final class Main {
                 settings.templateVersion(), settings.clarificationsVersion());
         return new SyncOrchestrator(new ConfigValidator(), new GitHubRepositoryInspector(retry, clock),
                 new JiraIssueAdapter(settings.jira(), settings.jiraHost(), jiraRetry, clock, new WikiRenderer()),
-                planner, new DocumentGate(planner, new MavenTestCheck(settings.pipelineDir(), clock),
+                planner, new DocumentGate(planner, new MavenTestCheck(settings.pipelineDir(),
+                        settings.trustedPipelineDir(), clock),
                         () -> {
                             List<String> known = new ArrayList<>();
                             credentials.githubReadToken().ifPresent(known::add);

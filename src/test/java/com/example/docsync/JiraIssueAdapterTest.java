@@ -86,6 +86,10 @@ class JiraIssueAdapterTest {
         assertThrows(IllegalArgumentException.class, () -> renderer.render("||header||\n|a|b|"));
         assertThrows(IllegalArgumentException.class, () -> renderer.render("+underlined+"));
         assertTrue(renderer.render("A sentence!").contains("sentence\\!"));
+        assertTrue(renderer.render("# Parent\n#* Child\n#*# Grandchild")
+                .contains("1. Parent\n   - Child\n     1. Grandchild"));
+        assertThrows(IllegalArgumentException.class, () -> renderer.render("#* Orphan"));
+        assertThrows(IllegalArgumentException.class, () -> renderer.render("# Parent\n** Wrong parent"));
     }
 
     static final class JiraFixture implements AutoCloseable {

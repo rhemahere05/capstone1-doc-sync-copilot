@@ -49,18 +49,21 @@ class GitHubRepositoryInspectorTest {
         Map<String, Reply> empty = new HashMap<>();
         empty.put(ROOT, new Reply(200, "{\"full_name\":\"owner/repo\"}"));
         empty.put(ROOT + "/git/ref/heads/main", new Reply(404, "{}"));
-        empty.put(ROOT + "/git/matching-refs/heads/", new Reply(200, "[]"));
-        empty.put(ROOT + "/git/matching-refs/tags/", new Reply(200, "[]"));
+        empty.put(ROOT + "/git/matching-refs/", new Reply(200, "[]"));
         try (Fixture fixture = new Fixture(empty)) {
             assertEquals(Outcome.NO_OP_EMPTY_REPO, fixture.inspect(CoreTest.valid()).failure());
         }
-        empty.put(ROOT + "/git/matching-refs/heads/", new Reply(200, "[{}]"));
+        empty.put(ROOT + "/git/matching-refs/", new Reply(200, "[{}]"));
         try (Fixture fixture = new Fixture(empty)) {
             assertEquals(Outcome.BLOCKED_REPOSITORY, fixture.inspect(CoreTest.valid()).failure());
         }
-        empty.put(ROOT + "/git/matching-refs/heads/", new Reply(409, "{}"));
+        empty.put(ROOT + "/git/matching-refs/", new Reply(409, "{}"));
         try (Fixture fixture = new Fixture(empty)) {
             assertEquals(Outcome.TRANSPORT_FAILED, fixture.inspect(CoreTest.valid()).failure());
+        }
+        empty.put(ROOT + "/git/matching-refs/", new Reply(200, "[{\"ref\":\"refs/pull/1/head\"}]"));
+        try (Fixture fixture = new Fixture(empty)) {
+            assertEquals(Outcome.BLOCKED_REPOSITORY, fixture.inspect(CoreTest.valid()).failure());
         }
     }
 
@@ -100,10 +103,28 @@ class GitHubRepositoryInspectorTest {
         try (Fixture fixture = new Fixture(replies)) {
             assertEquals(Outcome.NO_OP_NO_TARGET_DOCS, fixture.inspect(CoreTest.valid()).failure());
         }
+
         replies = normal();
         replies.put(ROOT + "/git/blobs/" + BLOB, new Reply(404, "{}"));
         try (Fixture fixture = new Fixture(replies)) {
             assertEquals(Outcome.BLOCKED_REPOSITORY, fixture.inspect(CoreTest.valid()).failure());
+        }
+    }
+
+    @Test void symlinkAndCaseAmbiguousAncestorsNeverBecomeNoOps() throws Exception {
+        for (String parent : List.of("docs", "DOCS")) {
+            Map<String, Reply> replies = normal();
+            replies.put(treePath(), new Reply(200, tree(parent, "120000", 5)));
+            try (Fixture fixture = new Fixture(replies)) {
+                assertEquals(Outcome.BLOCKED_REPOSITORY, fixture.inspect(CoreTest.valid()).failure());
+            }
+            Map<String, Reply> inconsistent = normal();
+            inconsistent.put(treePath(), new Reply(200, "{\"sha\":\"" + TREE
+                    + "\",\"truncated\":false,\"tree\":[{\"path\":\"docs/other.md\",\"mode\":\"100644\","
+                    + "\"type\":\"blob\",\"sha\":\"" + BLOB + "\",\"size\":5}]}"));
+            try (Fixture fixture = new Fixture(inconsistent)) {
+                assertEquals(Outcome.BLOCKED_REPOSITORY, fixture.inspect(CoreTest.valid()).failure());
+            }
         }
     }
 
@@ -140,7 +161,10 @@ class GitHubRepositoryInspectorTest {
 
     static String treePath() { return ROOT + "/git/trees/" + TREE + "?recursive=1"; }
     static String tree(String path, String mode, int size) {
-        return "{\"sha\":\"" + TREE + "\",\"truncated\":false,\"tree\":[{\"path\":\"" + path + "\",\"mode\":\"" + mode
+        String parent = path.contains("/") ? "{\"path\":\"" + path.substring(0, path.indexOf('/'))
+                + "\",\"mode\":\"040000\",\"type\":\"tree\",\"sha\":\"" + TREE + "\"}," : "";
+        return "{\"sha\":\"" + TREE + "\",\"truncated\":false,\"tree\":[" + parent
+                + "{\"path\":\"" + path + "\",\"mode\":\"" + mode
                 + "\",\"type\":\"blob\",\"sha\":\"" + BLOB + "\",\"size\":" + size + "}]}";
     }
     static String blob(byte[] bytes) {

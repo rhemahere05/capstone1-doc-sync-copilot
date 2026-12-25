@@ -21,6 +21,7 @@ public final class DocumentPlanner implements Ports.Planner {
     private static final Pattern RETRIEVED = Pattern.compile("(?m)^- Retrieved \\(UTC\\): ([^\\r\\n]+)\\r?$");
     private static final Pattern UPDATED = Pattern.compile("(?m)^- Source update: ([^\\r\\n]+)\\r?$");
     private static final String HEADER = "## Jira source snapshot";
+    private static final Pattern INTEGRITY = Pattern.compile("<!-- docsync-sha256:([0-9a-f]{64}) -->\\r?\\n\\z");
     private final String start;
     private final String end;
     private final String templateVersion;
@@ -69,6 +70,12 @@ public final class DocumentPlanner implements Ports.Planner {
             if (!old.isBlank() && !old.stripLeading().startsWith(HEADER + newline)) {
                 return Step.stop(Outcome.BLOCKED_VALIDATION);
             }
+            if (!old.isBlank()) {
+                Matcher integrity = INTEGRITY.matcher(old);
+                if (!integrity.find() || !integrity.group(1).equals(digest(old.substring(0, integrity.start())))) {
+                    return Step.stop(Outcome.BLOCKED_VALIDATION);
+                }
+            }
             String candidate = section(issue, issue.retrievedAt(), issue.updated(), newline);
             Matcher timestamp = RETRIEVED.matcher(old);
             if (timestamp.find()) {
@@ -104,7 +111,7 @@ public final class DocumentPlanner implements Ports.Planner {
 
     private String section(IssueSnapshot issue, Instant retrieved, String update, String nl) {
         String updated = update.isBlank() ? "not supplied" : update;
-        return nl + nl + HEADER + nl
+        String body = nl + nl + HEADER + nl
                 + "- Issue: " + issue.key() + nl
                 + "- Source: " + issue.source().toASCIIString() + nl
                 + "- Retrieved (UTC): " + retrieved + nl
@@ -113,6 +120,16 @@ public final class DocumentPlanner implements Ports.Planner {
                 + "- Clarifications version: " + clarificationsVersion + nl + nl
                 + "### Summary" + nl + issue.summary() + nl + nl
                 + "### Description" + nl + issue.content().stripTrailing().replace("\n", nl) + nl + nl;
+        return body + "<!-- docsync-sha256:" + digest(body) + " -->" + nl;
+    }
+
+    private String digest(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is required by Java", ex);
+        }
     }
 
     private String identity(String commit, Map<String, String> documents) {

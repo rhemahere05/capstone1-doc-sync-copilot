@@ -34,7 +34,8 @@ public final class DocumentGate implements Ports.ValidationGate {
     @Override public boolean validate(Config config, Plan plan, RepositorySnapshot original,
                                       IssueSnapshot source, Instant deadline) {
         Redactor outputSafety = redactor.get();
-        if (!original.documents().keySet().equals(new HashSet<>(config.targets()))
+        if (!new ConfigValidator().valid(config)
+                || !original.documents().keySet().equals(new HashSet<>(config.targets()))
                 || !plan.documents().keySet().equals(original.documents().keySet())
                 || original.documents().keySet().stream().anyMatch(outputSafety::isUnsafe)
                 || original.documents().values().stream().anyMatch(outputSafety::isUnsafe)

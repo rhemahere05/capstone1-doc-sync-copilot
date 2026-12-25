@@ -32,7 +32,7 @@ class PreviewIntegrationTest {
         try (var github = new GitHubRepositoryInspectorTest.Fixture(replies);
              var jira = new JiraIssueAdapterTest.JiraFixture(200, JiraIssueAdapterTest.fixture())) {
             AtomicInteger checks = new AtomicInteger();
-            RunResult result = Main.runResult(args(), (config, settings) -> {
+            RunResult result = runResult(args(), (config, settings) -> {
                 DocumentPlanner planner = planner();
                 return new SyncOrchestrator(new ConfigValidator(), github.inspector, jira.adapter, planner,
                         new DocumentGate(planner, deadline -> { checks.incrementAndGet(); return true; },
@@ -49,7 +49,7 @@ class PreviewIntegrationTest {
     @Test void cliPreviewUsesLocalJiraAndPreservesHumanContent() throws Exception {
         try (var jira = new JiraIssueAdapterTest.JiraFixture(200, JiraIssueAdapterTest.fixture())) {
             AtomicInteger testCalls = new AtomicInteger();
-            RunResult result = Main.runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), testCalls, true));
+            RunResult result = runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), testCalls, true));
             assertEquals(Outcome.PREVIEW_READY, result.outcome());
             assertEquals(NOW, result.retrievedAt());
             assertTrue(result.preview().contains("+## Jira source snapshot"));
@@ -64,12 +64,12 @@ class PreviewIntegrationTest {
         try (var jira = new JiraIssueAdapterTest.JiraFixture(200, JiraIssueAdapterTest.fixture())) {
             AtomicInteger checks = new AtomicInteger();
             RepositoryInspector empty = config -> Step.stop(Outcome.NO_OP_EMPTY_REPO);
-            assertEquals(Outcome.NO_OP_EMPTY_REPO, Main.runResult(args(), factory(jira, empty, checks, true)).outcome());
+            assertEquals(Outcome.NO_OP_EMPTY_REPO, runResult(args(), factory(jira, empty, checks, true)).outcome());
             assertEquals(0, jira.calls.get());
             IssueSnapshot issue = jira.adapter.read(CoreTest.valid()).value();
             String saved = planner().plan(DocumentPlannerTest.repository(DocumentPlannerTest.DOC), issue)
                     .value().documents().get("docs/guide.md");
-            RunResult unchanged = Main.runResult(args(), factory(jira, repo(saved), checks, true));
+            RunResult unchanged = runResult(args(), factory(jira, repo(saved), checks, true));
             assertEquals(Outcome.NO_OP_UNCHANGED, unchanged.outcome());
             assertEquals("", unchanged.preview());
             assertEquals(NOW, unchanged.retrievedAt());
@@ -81,7 +81,7 @@ class PreviewIntegrationTest {
         for (int status : List.of(403, 404)) {
             try (var jira = new JiraIssueAdapterTest.JiraFixture(status, "{}")) {
                 AtomicInteger checks = new AtomicInteger();
-                RunResult result = Main.runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, true));
+                RunResult result = runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, true));
                 assertEquals(Outcome.NOT_FOUND, result.outcome());
                 assertEquals("", result.preview());
                 assertEquals(0, checks.get());
@@ -95,26 +95,44 @@ class PreviewIntegrationTest {
                 "password=synthetic-canary");
         try (var jira = new JiraIssueAdapterTest.JiraFixture(200, source)) {
             AtomicInteger checks = new AtomicInteger();
-            RunResult result = Main.runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, true));
+            RunResult result = runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, true));
             assertEquals(Outcome.BLOCKED_SOURCE, result.outcome());
             assertTrue(result.preview().isEmpty());
             assertEquals(0, checks.get());
         }
+
         String opaqueCanary = JiraIssueAdapterTest.fixture().replace("An example story for local tests.",
                 "A synthetic fragment x9z7q5w3.");
         try (var jira = new JiraIssueAdapterTest.JiraFixture(200, opaqueCanary)) {
             AtomicInteger checks = new AtomicInteger();
-            RunResult result = Main.runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, true));
+            RunResult result = runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, true));
             assertEquals(Outcome.BLOCKED_VALIDATION, result.outcome());
             assertTrue(result.preview().isEmpty());
             assertEquals(0, checks.get());
         }
         try (var jira = new JiraIssueAdapterTest.JiraFixture(200, JiraIssueAdapterTest.fixture())) {
             AtomicInteger checks = new AtomicInteger();
-            RunResult result = Main.runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, false));
+            RunResult result = runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, false));
             assertEquals(Outcome.BLOCKED_VALIDATION, result.outcome());
             assertEquals("", result.preview());
             assertEquals(1, checks.get());
+        }
+    }
+
+    @Test void multilayerEncodedCredentialNeverReachesPreview() throws Exception {
+        String encoded = "x9z7q5w3";
+        for (int i = 0; i < 3; i++) {
+            StringBuilder next = new StringBuilder();
+            for (char c : encoded.toCharArray()) next.append(String.format("%%%02X", (int) c));
+            encoded = next.toString();
+        }
+        String source = JiraIssueAdapterTest.fixture().replace("An example story for local tests.", encoded);
+        try (var jira = new JiraIssueAdapterTest.JiraFixture(200, source)) {
+            AtomicInteger checks = new AtomicInteger();
+            RunResult result = runResult(args(), factory(jira, repo(DocumentPlannerTest.DOC), checks, true));
+            assertEquals(Outcome.BLOCKED_VALIDATION, result.outcome());
+            assertTrue(result.preview().isEmpty());
+            assertEquals(0, checks.get());
         }
     }
 
@@ -123,7 +141,7 @@ class PreviewIntegrationTest {
         for (int i = 0; i < invalid.length; i++) {
             if (invalid[i].equals("--jira-endpoint")) invalid[i + 1] = "http://jira.example.test";
         }
-        RunResult result = Main.runResult(invalid, (config, settings) -> {
+        RunResult result = runResult(invalid, (config, settings) -> {
             fail("Invalid configuration reached a port");
             return null;
         });
@@ -132,7 +150,7 @@ class PreviewIntegrationTest {
         for (int i = 0; i < invalidProject.length; i++) {
             if (invalidProject[i].equals("--pipeline-dir")) invalidProject[i + 1] = "nonexistent-project";
         }
-        assertEquals(Outcome.BLOCKED_VALIDATION, Main.runResult(invalidProject, (config, settings) -> {
+        assertEquals(Outcome.BLOCKED_VALIDATION, runResult(invalidProject, (config, settings) -> {
             fail("Invalid project reached a port");
             return null;
         }).outcome());
@@ -157,7 +175,17 @@ class PreviewIntegrationTest {
     }
     private static DocumentPlanner planner() { return DocumentPlannerTest.planner(); }
 
-    private static String[] args() {
+    static Model.RunResult runResult(String[] args, Main.OrchestratorFactory factory) {
+        return Main.runResult(args, policy(), factory);
+    }
+
+    static ExecutionPolicy policy() {
+        return new ExecutionPolicy(java.net.URI.create("https://api.example.test"),
+                java.net.URI.create("https://jira.example.test"), java.util.Set.of("docs/guide.md"),
+                java.nio.file.Path.of("."));
+    }
+
+    static String[] args() {
         return new String[]{
                 "--issue", "EPMEDUAI-3405", "--repo", "owner/repo",
                 "--endpoint", "https://api.example.test", "--host", "api.example.test",

@@ -29,7 +29,9 @@ public final class WikiRenderer {
         boolean inCode = false;
         boolean inTable = false;
         int tableColumns = 0;
+        String previousList = "";
         for (String line : lines) {
+            if (!LIST.matcher(line).matches()) previousList = "";
             if (inCode) {
                 if (line.equals("{code}")) {
                     out.append("```\n");
@@ -94,8 +96,15 @@ public final class WikiRenderer {
             } else if (list.matches()) {
                 String nesting = list.group(1);
                 if (nesting.length() > MAX_DEPTH) throw new IllegalArgumentException("List too deep");
-                out.append("  ".repeat(nesting.length() - 1))
+                if (nesting.length() > 1 && (previousList.length() < nesting.length() - 1
+                        || !previousList.startsWith(nesting.substring(0, nesting.length() - 1)))) {
+                    throw new IllegalArgumentException("Ambiguous list hierarchy");
+                }
+                int indent = 0;
+                for (int i = 0; i < nesting.length() - 1; i++) indent += nesting.charAt(i) == '#' ? 3 : 2;
+                out.append(" ".repeat(indent))
                         .append(nesting.endsWith("#") ? "1. " : "- ").append(inline(list.group(2), 0));
+                previousList = nesting;
             } else {
                 out.append(inline(line, 0));
             }

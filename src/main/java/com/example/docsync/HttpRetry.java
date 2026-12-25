@@ -105,7 +105,15 @@ public final class HttpRetry {
     private Duration retryAfter(String header) {
         if (header == null || header.isBlank()) return Duration.ZERO;
         try {
-            if (header.matches("[0-9]{1,10}")) return Duration.ofSeconds(Long.parseLong(header));
+            if (header.matches("[0-9]+")) {
+                long seconds = 0;
+                for (int i = 0; i < header.length(); i++) {
+                    int digit = header.charAt(i) - '0';
+                    if (seconds > (Long.MAX_VALUE - digit) / 10) return Duration.ofSeconds(Long.MAX_VALUE);
+                    seconds = seconds * 10 + digit;
+                }
+                return Duration.ofSeconds(seconds);
+            }
             Instant date = ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
             Duration delay = Duration.between(clock.instant(), date);
             return delay.isNegative() ? Duration.ZERO : delay;

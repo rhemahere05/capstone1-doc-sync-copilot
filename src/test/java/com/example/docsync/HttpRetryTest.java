@@ -62,7 +62,7 @@ class HttpRetryTest {
     }
 
     @Test void failsFastForAuthNotFoundAndOtherNetworkFailures() {
-        for (int status : List.of(401, 403, 404)) {
+        for (int status : List.of(401, 403, 404, 302)) {
             TestClock clock = new TestClock();
             AtomicInteger calls = new AtomicInteger();
             HttpRetry retry = new HttpRetry((uri, timeout) -> { calls.incrementAndGet(); return response(status, null); },
@@ -70,7 +70,8 @@ class HttpRetryTest {
             Step<HttpRetry.Response> result = retry.get(URI_VALUE, REQUEST, BASE, CAP, clock.now.plusSeconds(5));
             if (status == 401) assertEquals(Outcome.AUTH_FAILED, result.failure());
             else if (status == 403) assertEquals(Outcome.NOT_FOUND, result.failure());
-            else assertEquals(404, result.value().status());
+            else if (status == 404) assertEquals(404, result.value().status());
+            else assertEquals(Outcome.TRANSPORT_FAILED, result.failure());
             assertEquals(1, calls.get());
         }
         TestClock clock = new TestClock();
@@ -102,6 +103,20 @@ class HttpRetryTest {
         }, clock, delay -> fail("must not sleep"), ceiling -> 0);
         assertEquals(Outcome.RETRY_EXHAUSTED,
                 retry.get(URI_VALUE, REQUEST, BASE, CAP, clock.now.plusSeconds(5)).failure());
+    }
+
+    @Test void veryLargeRetryAfterNeverRetriesEarly() {
+        for (String header : List.of("10000000000", "99999999999999999999999999999999999999")) {
+            TestClock clock = new TestClock();
+            AtomicInteger calls = new AtomicInteger();
+            HttpRetry retry = new HttpRetry((uri, timeout) -> {
+                calls.incrementAndGet();
+                return response(429, header);
+            }, clock, delay -> fail("must not sleep"), ceiling -> 0);
+            assertEquals(Outcome.RATE_LIMITED,
+                    retry.get(URI_VALUE, REQUEST, BASE, CAP, clock.now.plusSeconds(5)).failure());
+            assertEquals(1, calls.get());
+        }
     }
 
     private static HttpRetry.Response response(int status, String retryAfter) {

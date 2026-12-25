@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -14,6 +15,9 @@ import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.Optional;
 import java.util.function.Supplier;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -51,9 +55,7 @@ public final class JdkReadTransport implements HttpRetry.Transport {
         HttpRequest request = HttpRequest.newBuilder(uri).timeout(timeout)
                 .header("Accept", accept)
                 .header("Authorization", "Bearer " + token).GET().build();
-        HttpResponse<byte[]> response = client.send(request, info ->
-                info.statusCode() >= 200 && info.statusCode() < 300
-                        ? new LimitedBody() : HttpResponse.BodySubscribers.replacing(new byte[0]));
+        HttpResponse<byte[]> response = send(client, request, timeout);
         boolean success = response.statusCode() >= 200 && response.statusCode() < 300;
         if (success && unsafeResponse(response.body(), token)) {
             throw new UnsafeContentException();
@@ -61,6 +63,37 @@ public final class JdkReadTransport implements HttpRetry.Transport {
         return new HttpRetry.Response(response.statusCode(), success ? response.body() : new byte[0],
                 response.headers().firstValue("Retry-After").orElse(null),
                 !response.headers().allValues("Link").isEmpty());
+    }
+
+    static HttpResponse<byte[]> send(HttpClient client, HttpRequest request, Duration timeout)
+            throws IOException, InterruptedException {
+        CompletableFuture<HttpResponse<byte[]>> pending = client.sendAsync(request, info ->
+                info.statusCode() >= 200 && info.statusCode() < 300
+                        ? new LimitedBody() : new CancelBody());
+        try {
+            return pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException ex) {
+            pending.cancel(true);
+            throw new HttpTimeoutException("Request deadline exceeded");
+        } catch (InterruptedException ex) {
+            pending.cancel(true);
+            throw ex;
+        } catch (ExecutionException ex) {
+            if (ex.getCause() instanceof IOException io) throw io;
+            throw new IOException("Request failed");
+        }
+    }
+
+    private static final class CancelBody implements HttpResponse.BodySubscriber<byte[]> {
+        private final CompletableFuture<byte[]> result = new CompletableFuture<>();
+        @Override public CompletionStage<byte[]> getBody() { return result; }
+        @Override public void onSubscribe(Flow.Subscription value) {
+            value.cancel();
+            result.complete(new byte[0]);
+        }
+        @Override public void onNext(List<ByteBuffer> buffers) { }
+        @Override public void onError(Throwable error) { result.completeExceptionally(error); }
+        @Override public void onComplete() { result.complete(new byte[0]); }
     }
 
     static boolean unsafeResponse(byte[] body, String token) {

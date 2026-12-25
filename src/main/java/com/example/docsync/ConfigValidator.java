@@ -24,7 +24,8 @@ public final class ConfigValidator {
         }
         Set<String> paths = new HashSet<>();
         for (String path : config.targets()) {
-            if (!validPath(path) || !paths.add(path.toLowerCase(Locale.ROOT))) {
+            if (!validPath(path) || !config.approvedTargets().contains(path)
+                    || !paths.add(path.toLowerCase(Locale.ROOT))) {
                 return false;
             }
         }
@@ -53,7 +54,8 @@ public final class ConfigValidator {
 
     private boolean validPath(String path) {
         if (path == null || !path.matches("[A-Za-z0-9_][A-Za-z0-9._/-]{0,239}")
-                || path.endsWith("/") || path.contains("//")) {
+                || path.endsWith("/") || path.contains("//")
+                || !path.toLowerCase(Locale.ROOT).matches(".*\\.(md|markdown|adoc|rst|txt)")) {
             return false;
         }
         for (String part : path.split("/")) {

@@ -87,9 +87,31 @@ public final class GitHubRepositoryInspector implements Ports.RepositoryInspecto
             }
             entries.put(path, entry);
         }
+        for (String path : entries.keySet()) {
+            int slash = path.indexOf('/');
+            while (slash >= 0) {
+                JsonNode parent = entries.get(path.substring(0, slash));
+                if (parent == null || !"tree".equals(parent.path("type").asText())
+                        || !"040000".equals(parent.path("mode").asText())) {
+                    return Step.stop(Outcome.BLOCKED_REPOSITORY);
+                }
+                slash = path.indexOf('/', slash + 1);
+            }
+        }
         for (String target : config.targets()) {
             if (!entries.containsKey(target) && normalized.contains(target.toLowerCase(Locale.ROOT))) {
                 return Step.stop(Outcome.BLOCKED_REPOSITORY);
+            }
+            int slash = target.indexOf('/');
+            while (slash >= 0) {
+                String ancestor = target.substring(0, slash);
+                JsonNode parent = entries.get(ancestor);
+                if ((parent == null && normalized.contains(ancestor.toLowerCase(Locale.ROOT)))
+                        || (parent != null && (!"tree".equals(parent.path("type").asText())
+                        || !"040000".equals(parent.path("mode").asText())))) {
+                    return Step.stop(Outcome.BLOCKED_REPOSITORY);
+                }
+                slash = target.indexOf('/', slash + 1);
             }
         }
         long found = config.targets().stream().filter(entries::containsKey).count();
@@ -147,8 +169,8 @@ public final class GitHubRepositoryInspector implements Ports.RepositoryInspecto
     }
 
     private Step<RepositorySnapshot> missingBase(Config config, String root, Instant deadline) {
-        for (String kind : new String[]{"heads", "tags"}) {
-            Step<HttpRetry.Response> refs = http.get(URI.create(root + "/git/matching-refs/" + kind + "/"),
+        {
+            Step<HttpRetry.Response> refs = http.get(URI.create(root + "/git/matching-refs/"),
                     config.timeout(), config.backoff(), config.backoffCap(), deadline);
             if (refs.failure() != null) return Step.stop(refs.failure());
             if (refs.value().status() != 200 || refs.value().hasLink()) return Step.stop(Outcome.BLOCKED_REPOSITORY);

@@ -12,11 +12,12 @@ public final class Model {
     private Model() {}
 
     public record Config(String issue, String repository, URI endpoint, Set<String> approvedHosts,
-                         String base, List<String> targets, Duration timeout, Duration deadline,
+                         String base, List<String> targets, Set<String> approvedTargets, Duration timeout, Duration deadline,
                          Duration backoff, Duration backoffCap, boolean delivery) {
         public Config {
             approvedHosts = approvedHosts == null ? Set.of() : Set.copyOf(approvedHosts);
             targets = targets == null ? List.of() : List.copyOf(targets);
+            approvedTargets = approvedTargets == null ? Set.of() : Set.copyOf(approvedTargets);
         }
     }
 

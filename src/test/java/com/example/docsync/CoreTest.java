@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 class CoreTest {
     static Config config(String issue, String repo, String endpoint, List<String> targets, boolean delivery) {
-        return new Config(issue, repo, URI.create(endpoint), Set.of("api.example.test"), "main", targets,
+        return new Config(issue, repo, URI.create(endpoint), Set.of("api.example.test"), "main", targets, Set.copyOf(targets),
                 Duration.ofSeconds(2), Duration.ofSeconds(20), Duration.ofMillis(1), Duration.ofMillis(10), delivery);
     }
 
@@ -106,6 +106,7 @@ class CoreTest {
         Redactor redactor = new Redactor(List.of(secret));
         for (String text : List.of(secret, "nested " + secret.substring(4, 12),
                 "https://user:pass@example.test/path",
+                "ftp://user:pass@example.test/path",
                 "https://example.test/?%74oken=value",
                 "https:\\/\\/user:pass@example.test/path",
                 "https://example.test/?client_secret=value",

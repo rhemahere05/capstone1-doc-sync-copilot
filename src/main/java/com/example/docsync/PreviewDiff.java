@@ -12,8 +12,10 @@ public final class PreviewDiff {
         StringBuilder out = new StringBuilder();
         for (String path : new TreeSet<>(candidate.keySet())) {
             if (!original.containsKey(path)) throw new IllegalArgumentException("Unexpected path");
-            List<String> before = lines(original.get(path));
-            List<String> after = lines(candidate.get(path));
+            String originalText = original.get(path);
+            String candidateText = candidate.get(path);
+            List<String> before = lines(originalText);
+            List<String> after = lines(candidateText);
             if (before.equals(after)) continue;
             int prefix = 0;
             while (prefix < before.size() && prefix < after.size()
@@ -35,13 +37,15 @@ public final class PreviewDiff {
     }
 
     private static List<String> lines(String value) {
-        String[] parts = value.split("\n", -1);
-        int length = parts.length;
-        if (value.endsWith("\n")) length--;
         List<String> result = new ArrayList<>();
-        for (int i = 0; i < length; i++) {
-            result.add(parts[i].endsWith("\r") ? parts[i].substring(0, parts[i].length() - 1) : parts[i]);
+        int start = 0;
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) != '\n') continue;
+            boolean crlf = i > start && value.charAt(i - 1) == '\r';
+            result.add(value.substring(start, crlf ? i - 1 : i) + (crlf ? " [CRLF]" : " [LF]"));
+            start = i + 1;
         }
+        if (start < value.length()) result.add(value.substring(start) + " [no newline]");
         return result;
     }
 }
